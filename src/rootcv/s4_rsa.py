@@ -8,11 +8,11 @@ root: its weight is the root length, and its last node is the root tip the pipet
 aimed at.
 
 One instance can be several disconnected pieces, so the piece spanning the most rows is
-measured and the rest are discarded. A version that continues the path across the gaps
-instead was written and measured, and changed nothing: the unmeasured pieces are 17-236
-px tall against roots of 300-1450 px, and 8 of 23 lie beside the main piece rather than
-above or below it, so any gap cap loose enough to join a real break also joins debris
-2000 px away. Kept here as a measured negative result rather than as code.
+measured and the rest are discarded. A version that bridges the gaps instead was written
+and measured, and changed nothing: the stray pieces are an order of magnitude shorter
+than the roots, and many sit beside the main piece rather than above or below it, so any
+gap cap loose enough to join a real break also joins debris far away. Kept here as a
+measured negative result rather than as code.
 """
 
 import networkx as nx

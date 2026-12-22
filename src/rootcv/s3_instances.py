@@ -16,16 +16,14 @@ Two rules decide what a slot gets:
   start inside `SEED_BAND`, 0.08-0.25 of the dish height. Without the rule a condensation
   streak on the rim, 2000 px below the seedling, joins the plant it happens to share a
   column with -- and when the real root is small the streak wins, so the plant's length
-  becomes a measurement of a water mark. Adding this rule roughly halved the error of the
-  measured lengths.
+  becomes a measurement of a water mark.
 - **A slot the floors leave empty gets one second look**, re-examined once on the
   probability map at `RESCUE_THRESHOLD` under the same rules. Only an empty slot is
   re-examined, so no already-measured row can move, and a rescued component touching an
   already-filled slot is skipped rather than split.
 
-Both constants were set on held-out plates and never on the images used to report a
-score. `SEED_BAND` comes from 474 annotated plates, where the tallest root component
-starts between 0.087 and 0.235 of the dish height on all 412 Arabidopsis plates. The
+Both constants were set on held-out images and never on the images used to report a
+score, which is the only way a threshold like `SEED_BAND` means anything. The
 alternatives that were tried and rejected -- an aspect-ratio floor, lower area floors, a
 confidence rule on the probability map -- all cost more than they bought.
 """
