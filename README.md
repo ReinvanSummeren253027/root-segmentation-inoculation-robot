@@ -106,9 +106,11 @@ infrared, four seedlings per plate.
 > root system architecture.* GigaScience 10(7), giab052.
 > <https://doi.org/10.1093/gigascience/giab052>
 
-**How to obtain it:** fill in the form linked from the challenge page to get the download
-link, then put `Binary.zip` in `data/`. Those terms are why the images are downloaded by
-whoever runs this rather than redistributed here, and why `data/` is gitignored.
+**How to obtain it:** download `Binary.zip` from the challenge's
+[dataset folder](https://drive.google.com/drive/folders/1_j10DXMeSprowJGVrSqqLQQ3u-JqzM0J)
+and put it in `data/`. The same folder holds the unlabelled test set. Those terms are why
+the images are downloaded by whoever runs this rather than redistributed here, and why
+`data/` is gitignored.
 
 Two things about the data shape the code. The annotations are NIfTI volumes **stored
 transposed** relative to their images, which fails silently if unnoticed. And frames
