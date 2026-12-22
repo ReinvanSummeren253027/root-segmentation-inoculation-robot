@@ -189,10 +189,10 @@ def train(patches_dir, out_path, device=None, **overrides):
         "sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
         "size_mb": round(out_path.stat().st_size / 1e6, 2),
     }
-    # The image lists are long and say nothing a reader needs; the counts and the split
-    # settings beside them are what makes the run reproducible.
+    # The per-video lists are long; the counts and split settings beside them are what a
+    # reader needs. They stay in data/patches/dataset.json for anyone auditing the split.
     if record["dataset"]:
-        for key in ("train_stems", "val_stems"):
+        for key in ("train_video_names", "val_video_names"):
             record["dataset"].pop(key, None)
     out_path.with_suffix(".json").write_text(json.dumps(record, indent=1))
 

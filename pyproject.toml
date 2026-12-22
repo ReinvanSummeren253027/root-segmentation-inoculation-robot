@@ -23,6 +23,7 @@ dependencies = [
     # "Running the robot half".
     "gymnasium>=1.0,<2",
     "stable-baselines3>=2.4,<3",
+    "nibabel>=5.4.2",
 ]
 
 [project.urls]
