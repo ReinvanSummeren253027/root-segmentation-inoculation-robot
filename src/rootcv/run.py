@@ -45,7 +45,7 @@ def plant_id(stem, k):
     return f"{stem}_plant_{k}"
 
 
-def mask_and_probabilities(path, model, patch_size, device):
+def mask_and_probabilities(path, model, patch_size, device, dish=True):
     """Steps 1 and 2 for one image, keeping the probability map step 3 needs.
 
     `s2_segmentation.predict_root_mask` computes the probability map and throws it away on
@@ -54,23 +54,40 @@ def mask_and_probabilities(path, model, patch_size, device):
     the array `predict_root_mask` would have returned; the rescue costs no extra forward
     pass.
 
+    The detected dish is used for two different things, and `dish` separates them:
+
+    - **The returned box** is always the detected dish. It is the plate, so it is the
+      scale (150 mm across) and the frame the sowing slots are laid out in. Stage 3 and
+      the robot's coordinate transform both need it, whatever the model was run on.
+    - **The inference window** is that same crop when `dish=True`, and the whole frame
+      when `dish=False`.
+
+    Run on the dish crop for a photograph of a whole plate: it keeps the bench and the
+    label out of the model's input. Run on the whole frame for imagery already cropped to
+    the growing area, where the detected square can cut the bottom off the longest root --
+    and **match how the model was trained**, because `scripts/prepare_data.py` takes the
+    same flag and cutting training patches one way while running inference the other
+    shifts the input distribution with nothing raised anywhere.
+
     Returns (mask, box, probabilities), all three in original image coordinates.
     """
     image = load_gray(path)
     box = s2_segmentation.find_petri_dish(image)
-    u0, v0, W, H = box
+    window = box if dish else (0, 0, image.shape[1], image.shape[0])
+    u0, v0, W, H = window
     predicted = s2_segmentation.predict_probabilities(
-        pad(crop(image, box), patch_size), model, patch_size, device)
+        pad(crop(image, window), patch_size), model, patch_size, device)
 
-    mask = restore((predicted >= s2_segmentation.THRESHOLD).astype(np.uint8) * 255, box, image.shape)
+    mask = restore((predicted >= s2_segmentation.THRESHOLD).astype(np.uint8) * 255,
+                   window, image.shape)
     # `restore` returns uint8, which would quantise a probability to 0 or 1, so the float
-    # map is placed by hand. Outside the dish is 0.0: step 2 never looked there.
+    # map is placed by hand. Outside the window is 0.0: step 2 never looked there.
     probabilities = np.zeros(image.shape, np.float32)
     probabilities[v0:v0 + H, u0:u0 + W] = predicted[:H, :W]
     return mask, box, probabilities
 
 
-def analyse_image(path, model, patch_size, device, n_plants=N_PLANTS):
+def analyse_image(path, model, patch_size, device, n_plants=N_PLANTS, dish=True):
     """One image through every step -> (mask, box, columns, plants).
 
     The stages without the CSV formatting, so that a caller which needs the mask and the
@@ -81,20 +98,20 @@ def analyse_image(path, model, patch_size, device, n_plants=N_PLANTS):
     crop (u0, v0, W, H), `columns` the mean column of each plant and `plants` one step-4
     measurement dict per plant, left to right.
     """
-    mask, box, probabilities = mask_and_probabilities(path, model, patch_size, device)
+    mask, box, probabilities = mask_and_probabilities(path, model, patch_size, device, dish)
     labels = s3_instances.segment(mask, box, n_plants=n_plants, probabilities=probabilities)
     plant_masks = s3_instances.instance_masks(labels, n_plants)
     return mask, box, s3_instances.columns_of(labels, n_plants), s4_rsa.measure(plant_masks)
 
 
-def measure_image(path, model, patch_size, device, n_plants=N_PLANTS):
+def measure_image(path, model, patch_size, device, n_plants=N_PLANTS, dish=True):
     """One image -> exactly n_plants rows, left to right.
 
     Each row has the two reported columns plus the diagnostics of the steps that made it:
     `verticality` and `parts` from step 4, `column` from step 3, and `measured`, which
     is False for a row the pipeline filled in because no instance was found for it.
     """
-    _, _, columns, plants = analyse_image(path, model, patch_size, device, n_plants)
+    _, _, columns, plants = analyse_image(path, model, patch_size, device, n_plants, dish)
 
     rows = []
     for k in range(1, n_plants + 1):
@@ -116,7 +133,7 @@ def measure_image(path, model, patch_size, device, n_plants=N_PLANTS):
     return rows
 
 
-def run(image_dir, pattern="*.png", checkpoint=None, n_plants=N_PLANTS):
+def run(image_dir, pattern="*.png", checkpoint=None, n_plants=N_PLANTS, dish=True):
     """Every image in a directory -> one row per plant, in image and then plant order.
 
     `checkpoint` overrides the shipped weights, which is how a model that has just been
@@ -129,7 +146,7 @@ def run(image_dir, pattern="*.png", checkpoint=None, n_plants=N_PLANTS):
     model, patch_size, device = s2_segmentation.load_model(checkpoint)
     rows = []
     for path in paths:
-        rows += measure_image(path, model, patch_size, device, n_plants)
+        rows += measure_image(path, model, patch_size, device, n_plants, dish)
     return rows
 
 
@@ -160,13 +177,16 @@ def main(argv=None):
     parser.add_argument("-p", "--pattern", default="*.png", help="which files to read")
     parser.add_argument("-n", "--n-plants", type=int, default=N_PLANTS,
                         help="seeds sown per plate, and so rows per image")
+    parser.add_argument("--no-dish", dest="dish", action="store_false",
+                        help="run on the whole frame instead of a detected Petri dish; "
+                             "use it when the images are already cropped to the plate")
     parser.add_argument("--checkpoint", default=None,
                         help="weights to run instead of models/root_segmentation.pt")
     parser.add_argument("--details", action="store_true",
                         help="also write <out>_details.csv with the per-stage diagnostics")
     args = parser.parse_args(argv)
 
-    rows = run(args.image_dir, args.pattern, args.checkpoint, args.n_plants)
+    rows = run(args.image_dir, args.pattern, args.checkpoint, args.n_plants, args.dish)
     out = write_lengths(rows, Path(args.out))
 
     filled = sum(1 for row in rows if not row["measured"])

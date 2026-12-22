@@ -48,17 +48,37 @@ Each numbered step is one module, and the arrows are the only interface between 
 
 ### Vision
 
-The segmentation model shipped in `models/` is trained by `scripts/train.py` on the
-public dataset below. The scores it reaches are written to `models/root_segmentation.json`
-by the training run itself and reproduced by `scripts/evaluate.py` — this table is filled
-in from those files, not by hand.
+Trained from scratch on the public dataset below by `scripts/train.py`, and scored on
+**7 held-out videos — plants the model never saw**, not on neighbouring frames of plants
+it trained on. Every number here comes from `models/root_segmentation.json` and
+`models/evaluation.json`, which those scripts write.
 
 | Metric | Value |
 |---|---|
-| Validation pixel F1 | *(fill in from `models/root_segmentation.json`)* |
-| Validation IoU | *(fill in from `scripts/evaluate.py`)* |
-| Training images / patches | *(fill in)* |
-| Checkpoint size | *(fill in)* |
+| Validation pixel **F1** | **0.8935** |
+| Validation IoU | 0.8075 |
+| Precision / recall | 0.9319 / 0.8582 |
+| Trained on | 27 videos, 167 frames, 5928 patches |
+| Held out | 7 videos, 40 frames, 5200 patches |
+| Training time | 9.2 min on an RTX 5070 Laptop, 13 epochs, early stopped |
+| Checkpoint | 7.82 MB |
+
+The threshold curve is flat where it matters, which says the model is not balanced on a
+knife edge — F1 peaks at exactly the 0.5 the pipeline runs at:
+
+| Threshold | 0.3 | 0.4 | **0.5** | 0.6 | 0.7 |
+|---|---|---|---|---|---|
+| Precision | 0.8537 | 0.9019 | **0.9319** | 0.9523 | 0.9679 |
+| Recall | 0.9117 | 0.8847 | **0.8582** | 0.8294 | 0.7956 |
+| F1 | 0.8817 | 0.8932 | **0.8935** | 0.8866 | 0.8734 |
+
+On the single held-out frame walked through in `demo.ipynb`: precision 0.9523, recall
+0.9173, F1 0.9345, with all four primary roots measured and all four tips located.
+
+![Annotation against prediction on a held-out plant](media/held_out_prediction.png)
+
+Left, the annotation that ships with the frame; right, the prediction. Neither the plant
+nor any frame of its video was in training.
 
 ### Control
 
@@ -113,8 +133,25 @@ dataset, captured with the ChronoRoot open-hardware phenotyping system.
 > <https://doi.org/10.1093/gigascience/giab052>
 
 Because of those terms the images are downloaded by whoever runs this, never redistributed
-here, and `data/` is gitignored. Download `Binary.zip` from the challenge page and point
-`scripts/prepare_data.py` at it.
+here, and `data/` is gitignored. Fill in the form linked from the challenge page to get the
+download link, then point `scripts/prepare_data.py` at `Binary.zip`.
+
+What is in it, and what that means for the pipeline:
+
+| | |
+|---|---|
+| Frames | 1542, of which **207 are annotated**, across **34 time-lapse videos** |
+| Image | 2464 x 3280, infrared, four seedlings per plate |
+| Annotation | NIfTI `.nii.gz` beside the frame, **stored transposed** relative to it |
+| Root pixels | about 0.1 % of a frame |
+| Test set | `Test.zip` holds 935 frames and **no annotations** — the challenge kept the labels to score submissions |
+
+Two consequences worth stating plainly. There is **no public test ground truth**, so every
+score reported here is on a held-out validation split, and the split moves **whole videos**:
+frames within one video are the same plant hours apart, so splitting frames would put
+near-copies on both sides and the score would measure memorisation. And these frames are
+already cropped to the growing area with no dish rim in view, so the pipeline runs with
+`--no-dish`; the Petri dish detection is for the robot's own plate photographs.
 
 ## Setup
 
@@ -128,23 +165,24 @@ uv sync
 ### Run the demonstration
 
 ```bash
-# 1. Cut the downloaded dataset into training patches (writes data/patches/)
+# 1. Cut the downloaded dataset into patches, splitting by video (writes data/patches/)
 uv run python scripts/prepare_data.py data/Binary.zip
 
 # 2. Train the segmentation model (writes models/root_segmentation.pt and .json)
 uv run python scripts/train.py
 
-# 3. Score it on the held-out split
+# 3. Score it on the held-out videos
 uv run python scripts/evaluate.py
 
-# 4. Measure every root in a directory of images
-uv run python -m rootcv.run data/raw/some_images -o root_lengths.csv
+# 4. Measure every root in a directory of frames
+uv run python -m rootcv.run data/raw/Binary/experiment1/1 -n 4 --no-dish -o root_lengths.csv
 ```
 
-`demo.ipynb` runs the same pipeline on one image and draws every intermediate step: the
-detected dish, the probability map, the per-plant instances and the measured primary root.
-Start there — it is committed with its outputs, so it reads on GitHub without running
-anything.
+`demo.ipynb` runs the same pipeline on a single frame from a **held-out video** and draws
+every intermediate step: the root probability map, the prediction against the shipped
+annotation with per-frame precision/recall/F1, the per-plant instances with the reason
+every rejected component was rejected, and the measured primary root with its tip. Start
+there — it is committed with its outputs, so it reads on GitHub without running anything.
 
 ### Running the robot half
 

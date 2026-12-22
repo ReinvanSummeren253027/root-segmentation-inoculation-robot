@@ -81,6 +81,19 @@ def unpack(archive, into):
     return into
 
 
+def relative(path):
+    """`path` written relative to the repository, so records are machine-independent.
+
+    An absolute path in a committed record pins it to one machine and publishes the
+    layout of that machine's disk, neither of which is any use to a reader.
+    """
+    path = Path(path).resolve()
+    try:
+        return str(path.relative_to(REPO))
+    except ValueError:
+        return str(path)
+
+
 def find_pairs(root):
     """Every annotated (image, mask) pair under `root`, matched by filename stem.
 
@@ -152,7 +165,7 @@ def iter_patches(pairs, size, stride, dish, skipped=None):
         except ValueError as problem:
             print(f"  skipping {image_path.name}: {problem}")
             if skipped is not None:
-                skipped.append(str(image_path))
+                skipped.append(relative(image_path))
             continue
         if dish:
             box = find_petri_dish(image)
@@ -255,7 +268,7 @@ def main(argv=None):
                                   args.dish, 1.0, args.seed, skipped)
 
     record = {
-        "source": str(root), "patch_size": args.patch_size, "stride": args.stride,
+        "source": relative(root), "patch_size": args.patch_size, "stride": args.stride,
         "dish_crop": args.dish, "keep_empty": args.keep_empty, "seed": args.seed,
         "val_frac": args.val_frac, "split_by": "video",
         "train_videos": len(train_names), "val_videos": len(val_names),
